@@ -1,10 +1,12 @@
 
-name: Build OilCare APK
+name: Build OilCare APK from ZIP
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -14,8 +16,34 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Find and extract OilCare ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: File ZIP OilCare tidak ditemukan!"
+            exit 1
+          fi
+
+          echo "ZIP ditemukan: $ZIP_FILE"
+          mkdir -p extracted
+          unzip -o "$ZIP_FILE" -d extracted
+
+      - name: Locate Android project
+        run: |
+          PROJECT_DIR=$(find extracted -type f -name "gradlew" -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: gradlew tidak ditemukan di dalam ZIP!"
+            echo "Isi ZIP:"
+            find extracted -maxdepth 4 -type f | head -n 100
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -28,6 +56,7 @@ jobs:
 
       - name: Build APK
         run: |
+          cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -35,5 +64,5 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: OilCare-APK
-          path: app/build/outputs/apk/debug/*.apk
-          
+          path: extracted/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
