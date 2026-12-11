@@ -19,31 +19,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Find and extract OilCare ZIP
+      - name: Find and extract OilCare project ZIP
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname 'OilCare_Android_Studio_Project*.zip' | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: File ZIP OilCare tidak ditemukan!"
+            echo 'ERROR: Upload OilCare_Android_Studio_Project_V1.0.zip to repository root.'
+            ls -la
             exit 1
           fi
 
-          echo "ZIP ditemukan: $ZIP_FILE"
           mkdir -p extracted
           unzip -o "$ZIP_FILE" -d extracted
 
       - name: Locate Android project
         run: |
-          PROJECT_DIR=$(find extracted -type f -name "gradlew" -printf '%h\n' | head -n 1)
+          PROJECT_DIR=$(find extracted -type f -name settings.gradle.kts -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: gradlew tidak ditemukan di dalam ZIP!"
-            echo "Isi ZIP:"
-            find extracted -maxdepth 4 -type f | head -n 100
+            echo 'ERROR: settings.gradle.kts not found in uploaded ZIP.'
+            find extracted -maxdepth 5 -type f | head -n 100
             exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT_DIR"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -51,18 +51,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Build APK
+      - name: Build debug APK
         run: |
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          gradle assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:
           name: OilCare-APK
-          path: extracted/**/app/build/outputs/apk/debug/*.apk
+          path: '**/app/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
+          
